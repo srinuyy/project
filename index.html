@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>College Study Assistant</title>
+<meta name="claude:search" content="A study helper website for college students. Ask doubts, summarize notes, practise with quizzes and track study tasks. Notebook-style design with tabs; also called a study buddy or AI tutor.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;800&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef2f8;--card:#fff;--ink:#14213d;--mute:#54607a;--line:#c9d3e6;--blue:#2348c7;--on:#fff;--mark:#ffe45c;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101828;--card:#182338;--ink:#e8edf8;--mute:#a7b3cc;--line:#31405f;--blue:#8ea8ff;--on:#101828;--mark:#6b5b00;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#101828;--card:#182338;--ink:#e8edf8;--mute:#a7b3cc;--line:#31405f;--blue:#8ea8ff;--on:#101828;--mark:#6b5b00;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Atkinson Hyperlegible",sans-serif}
+main{max-width:720px;margin:auto;padding:24px 16px 48px}
+h1{font:800 clamp(2rem,8vw,3.2rem)/1.05 "Bricolage Grotesque",sans-serif;margin:0 0 6px}
+h1 span{background:linear-gradient(transparent 60%,var(--mark) 60%)}
+p.sub{color:var(--mute);margin:0 0 20px}
+nav{display:flex;flex-wrap:wrap;gap:4px;border-bottom:2px solid var(--ink)}
+button{font:700 1rem "Atkinson Hyperlegible",sans-serif;border:0;border-radius:6px;padding:10px 16px;background:var(--blue);color:var(--on);cursor:pointer}
+button:disabled{opacity:.5}
+nav button{background:none;color:var(--ink);border-radius:8px 8px 0 0}
+nav button[aria-selected="true"]{background:var(--ink);color:var(--bg)}
+section{background:var(--card);border:1px solid var(--line);border-top:0;padding:18px}
+textarea,input{width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px;margin:0 0 10px}
+.out{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:14px}
+.q{margin:16px 0}.q button{display:block;width:100%;text-align:left;margin:6px 0;background:var(--card);color:var(--ink);border:1px solid var(--line);font-weight:400}
+.q button.ok{border:3px solid var(--blue);background:var(--mark)}.q button.no{text-decoration:line-through}
+ul{list-style:none;padding:0}li{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+li input{width:auto;margin:0}li span{flex:1;overflow-wrap:anywhere}li.done span{text-decoration:line-through;color:var(--mute)}
+</style>
+</head>
+<body>
+<main>
+<h1>College <span>study assistant</span></h1>
+<p class="sub">Clear doubts, shorten notes, test yourself and plan your week.</p>
+<p><a href="/logout">Log out</a></p>
+<nav role="tablist">
+<button data-t="ask" aria-selected="true">Ask a doubt</button>
+<button data-t="sum">Summarize</button>
+<button data-t="quiz">Quiz</button>
+<button data-t="plan">Planner</button>
+</nav>
+<section id="ask">
+<textarea id="askIn" rows="3" placeholder="Example: Explain normalization in DBMS with an example"></textarea>
+<button class="ai" id="askGo">Get answer</button>
+<div class="out" id="askOut" aria-live="polite"></div>
+</section>
+<section id="sum" hidden>
+<textarea id="sumIn" rows="8" placeholder="Paste your notes here"></textarea>
+<button class="ai" id="sumGo">Summarize notes</button>
+<div class="out" id="sumOut" aria-live="polite"></div>
+</section>
+<section id="quiz" hidden>
+<input id="quizIn" placeholder="Topic, for example: Python lists">
+<button class="ai" id="quizGo">Make quiz</button>
+<div id="quizOut" aria-live="polite"></div>
+</section>
+<section id="plan" hidden>
+<input id="taskIn" placeholder="Study task, for example: Revise Unit 2 of ML">
+<input id="dateIn" type="date" aria-label="Due date">
+<button id="add">Add task</button>
+<ul id="list"></ul>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-selected',x===b));
+  document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==b.dataset.t);
+});
+async function api(url,method,body){
+  const r=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:body&&JSON.stringify(body)});
+  if(r.redirected){location.href='/login';throw new Error('Log in again.')}
+  if(r.status===204)return;
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(d.error||'Request failed.');
+  return d;
+}
+async function run(kind,out,show){
+  const v=$(kind+'In').value.trim(),btn=$(kind+'Go');
+  if(!v){out.textContent='Type something in the box first.';return}
+  btn.disabled=true;out.textContent='Thinking…';
+  try{show((await api('/api/ai/'+kind,'POST',{text:v})).text)}catch(e){out.textContent=e.message}
+  btn.disabled=false;
+}
+for(const k of ['ask','sum'])$(k+'Go').onclick=()=>run(k,$(k+'Out'),t=>$(k+'Out').textContent=t);
+$('quizGo').onclick=()=>{
+  const out=$('quizOut');
+  run('quiz',out,text=>{
+    const qs=JSON.parse(text);
+    out.textContent='';let score=0,done=0;
+    const total=document.createElement('p');
+    qs.forEach((q,i)=>{
+      const d=document.createElement('div');d.className='q';
+      const h=document.createElement('b');h.textContent=(i+1)+'. '+q.q;d.append(h);
+      const bs=q.options.map((o,j)=>{
+        const b=document.createElement('button');b.textContent=o;
+        b.onclick=()=>{
+          bs.forEach(x=>x.disabled=true);bs[q.answer].className='ok';
+          if(j===q.answer)score++;else b.className='no';
+          if(++done===qs.length)total.textContent='Your score: '+score+' out of '+qs.length;
+        };
+        d.append(b);return b;
+      });
+      out.append(d);
+    });
+    out.append(total);
+  });
+};
+let tasks=[];
+async function load(){tasks=await api('/api/tasks','GET');draw()}
+function draw(){
+  const l=$('list');l.textContent='';
+  if(!tasks.length){l.textContent='No tasks yet. Add your first one above.';return}
+  tasks.forEach(t=>{
+    const li=document.createElement('li');if(t.done)li.className='done';
+    const c=document.createElement('input');c.type='checkbox';c.checked=!!t.done;
+    c.onchange=async()=>{await api('/api/tasks/'+t.id,'PATCH',{done:c.checked});load()};
+    const s=document.createElement('span');s.textContent=t.name+(t.date?' (due '+t.date+')':'');
+    const x=document.createElement('button');x.textContent='Delete';
+    x.onclick=async()=>{await api('/api/tasks/'+t.id,'DELETE');load()};
+    li.append(c,s,x);l.append(li);
+  });
+}
+$('add').onclick=async()=>{
+  const name=$('taskIn').value.trim();if(!name)return;
+  await api('/api/tasks','POST',{name,date:$('dateIn').value});$('taskIn').value='';load();
+};
+load();
+</script>
+</body>
+</html>
